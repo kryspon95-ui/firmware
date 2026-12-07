@@ -3,8 +3,7 @@
 #include "core/wifi/webInterface.h" // for server
 #include "core/wifi/wg.h"           //for isConnectedWireguard to print wireguard lock
 #include "mykeyboard.h"
-#include "powerSave.h" //for restorePerformance on wake
-#include "settings.h"  //for timeStr
+#include "settings.h" //for timeStr
 #include "utils.h"
 #include <JPEGDecoder.h>
 #include <interface.h> //for charging ischarging to print charging indicator
@@ -145,13 +144,11 @@ bool wakeUpScreen() {
     if (isScreenOff) {
         isScreenOff = false;
         dimmer = false;
-        restorePerformance(); // undo the idle CPU throttle
         getBrightness();
         vTaskDelay(pdMS_TO_TICKS(200));
         return true;
     } else if (dimmer) {
         dimmer = false;
-        restorePerformance(); // undo the idle CPU throttle
         getBrightness();
         vTaskDelay(pdMS_TO_TICKS(200));
         return true;
@@ -1272,6 +1269,16 @@ void drawSubmenu(int index, std::vector<Option> &options, const char *title) {
 #endif
 }
 
+// The status bar is chrome drawn at a fixed small size, independent of FP, so a
+// board that enlarges FP (e.g. -DFP=2) doesn't push the clock/battery text across
+// the status-bar divider line. Y centers the small (size-1, LH tall) text above it.
+#ifndef STATUS_BAR_TEXT_SIZE
+#define STATUS_BAR_TEXT_SIZE 1
+#endif
+#ifndef STATUS_BAR_TEXT_Y
+#define STATUS_BAR_TEXT_Y (((STATUS_BAR_HEIGHT - 5) - LH) / 2)
+#endif
+
 void drawStatusBar() {
     uint8_t bat = getBattery();
     if (bat > 0) drawBatteryStatus(bat);
@@ -1294,25 +1301,26 @@ void drawStatusBar() {
         );
     }
 
-    // ---- Status bar text -----------------------------------------------------
-    // FP scales the glyphs, but STATUS_BAR_HEIGHT is derived from FM only, so a y
-    // anchored on BORDER_PAD_X (= LW*FP + 4) slides downwards as FP grows and ends
-    // up crossing the separator line drawn at STATUS_BAR_HEIGHT - 5. Anchor the bar
-    // text to the top band instead, and keep its background pad clear of the icons.
-    const int sbTextY = BORDER_OFFSET_FROM_SCREEN_EDGE + 2;
-
-    String statusText;
     if (clock_set) {
+        setTftDisplay(
+            BORDER_PAD_X, STATUS_BAR_TEXT_Y, bruceConfig.priColor, STATUS_BAR_TEXT_SIZE, bruceConfig.bgColor
+        );
+        tft.fillRect(
+            BORDER_PAD_X, STATUS_BAR_TEXT_Y, LW * STATUS_BAR_TEXT_SIZE * 10, LH * STATUS_BAR_TEXT_SIZE,
+            bruceConfig.bgColor
+        );
 #if defined(HAS_RTC)
         updateTimeStr(_rtc.getTimeStruct());
 #else
         updateTimeStr(rtc.getTimeStruct());
 #endif
-        statusText = timeStr;
+        tft.print(timeStr);
     } else {
-        statusText = "BRUCE " + String(BRUCE_VERSION);
+        setTftDisplay(
+            BORDER_PAD_X, STATUS_BAR_TEXT_Y, bruceConfig.priColor, STATUS_BAR_TEXT_SIZE, bruceConfig.bgColor
+        );
+        tft.print("BRUCE " + String(BRUCE_VERSION));
     }
-    const int statusTextW = (int)statusText.length() * LW * FP;
 
     int iconCount = 0;
     bool showSD = sdcardMounted;
@@ -1332,36 +1340,14 @@ void drawStatusBar() {
     if (showBLE) iconCount++;
     if (showWG) iconCount++;
 
-    // Icon glyphs are fixed-size bitmaps (not text), so they don't scale with FP/FM/FG;
-    // only their position within the status bar is kept relative.
-    const int IW = 16;
-    const int IH = 16;
-    const int GAP = 6;
-    int totalW = iconCount > 0 ? iconCount * IW + (iconCount - 1) * GAP : 0;
-    int sx = (tftWidth - totalW) / 2;
     if (iconCount > 0) {
-        // Centred by default, pushed right when the FP-scaled clock would reach it.
-        int minSx = BORDER_PAD_X + statusTextW + GAP;
-        int maxSx = tftWidth - BORDER_OFFSET_FROM_SCREEN_EDGE - 2 - totalW;
-        if (sx < minSx) sx = minSx;
-        if (sx > maxSx) sx = maxSx;
-    }
-
-    // Exact-width background pad: erases the previous value without painting over
-    // the icon strip. The old code cleared a fixed 10-glyph box whatever the text.
-    int textPad = tftWidth - BORDER_PAD_X - BORDER_OFFSET_FROM_SCREEN_EDGE;
-    if (iconCount > 0) {
-        int limit = sx - GAP - BORDER_PAD_X;
-        if (limit > 0 && limit < textPad) textPad = limit;
-    }
-    tft.setTextDatum(0);
-    tft.setTextSize(FP);
-    tft.setTextColor(bruceConfig.priColor, bruceConfig.bgColor);
-   tft.fillRect(BORDER_PAD_X, sbTextY, textPad, LH * FP, bruceConfig.bgColor);
-tft.setCursor(BORDER_PAD_X, sbTextY);
-tft.print(statusText);
-
-    if (iconCount > 0) {
+        // Icon glyphs are fixed-size bitmaps (not text), so they don't scale with FP/FM/FG;
+        // only their position within the status bar is kept relative.
+        const int IW = 16;
+        const int IH = 16;
+        const int GAP = 6;
+        int totalW = iconCount * IW + (iconCount - 1) * GAP;
+        int sx = (tftWidth - totalW) / 2;
         int iy = BORDER_OFFSET_FROM_SCREEN_EDGE + 2;
         int idx = 0;
 
@@ -1487,21 +1473,25 @@ void drawBatteryStatus(uint8_t bat) {
     uint16_t barcolor = bruceConfig.priColor;
     if (bat < 16) barcolor = color = TFT_RED;
 
-    const int battH = STATUS_BAR_HEIGHT - (5 + BORDER_OFFSET_FROM_SCREEN_EDGE + FP * 2);
+    // Status bar is fixed-size chrome: keep the battery indicator and its text at
+    // the small size regardless of FP, so they stay inside the bar and clear of the
+    // divider line (a larger FP previously pushed the "%" text across that line).
+    const int SB = STATUS_BAR_TEXT_SIZE;
+    const int battH = STATUS_BAR_HEIGHT - (5 + BORDER_OFFSET_FROM_SCREEN_EDGE + SB * 2);
     const int battW = 2 * battH;
-    const int battY = BORDER_OFFSET_FROM_SCREEN_EDGE + FP;
-    const int battX = tftWidth - BORDER_OFFSET_FROM_SCREEN_EDGE - battW - FP;
-    const int insetX = FP;
-    const int insetY = FP;
+    const int battY = BORDER_OFFSET_FROM_SCREEN_EDGE + SB;
+    const int battX = tftWidth - BORDER_OFFSET_FROM_SCREEN_EDGE - battW - SB;
+    const int insetX = SB;
+    const int insetY = SB;
     const int barW = battW - 2 * insetX;
     const int barH = battH - 2 * insetY;
-    const int textGap = FP + 3;
-    const int textClearW = 4 * LW * FP + 4; // fits "100%" / "CHG"
+    const int textGap = SB + 3;
+    const int textClearW = 4 * LW * SB + 4; // fits "100%" / "CHG"
 
     tft.fillRect(battX - textGap - textClearW, battY, textClearW, battH + 1, bruceConfig.bgColor);
-    int textY = BORDER_PAD_X; // top-align with the clock/version text drawn at BORDER_PAD_X
+    int textY = STATUS_BAR_TEXT_Y; // align with the clock/version text
 
-    tft.setTextSize(FP);
+    tft.setTextSize(SB);
     if (charging) {
         tft.setTextColor(bruceConfig.priColor, bruceConfig.bgColor);
         tft.drawRightString("CHG", battX - textGap, textY, 1);
