@@ -368,6 +368,10 @@ void boot_screen_anim() {
             delay(10);
             return;
         }
+        // The splash is a fixed 7 s wait: without a yield this spins the CPU flat out
+        // for the whole duration, which is pure battery burn on portable boards. Key
+        // polling lives in its own task, so a 20 ms tick keeps the skip responsive.
+        vTaskDelay(pdMS_TO_TICKS(20));
     }
 
     // Clear splashscreen
