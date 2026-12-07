@@ -1357,9 +1357,9 @@ void drawStatusBar() {
     tft.setTextDatum(0);
     tft.setTextSize(FP);
     tft.setTextColor(bruceConfig.priColor, bruceConfig.bgColor);
-    tft.setTextPadding(textPad);
-    tft.drawString(statusText, BORDER_PAD_X, sbTextY, 1);
-    tft.setTextPadding(0);
+   tft.fillRect(BORDER_PAD_X, sbTextY, textPad, LH * FP, bruceConfig.bgColor);
+tft.setCursor(BORDER_PAD_X, sbTextY);
+tft.print(statusText);
 
     if (iconCount > 0) {
         int iy = BORDER_OFFSET_FROM_SCREEN_EDGE + 2;
