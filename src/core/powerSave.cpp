@@ -41,6 +41,19 @@ void checkPowerSaveTime() {
     int startDimmerBright = bruceConfig.bright / 3;
     int dimmerSetMs = bruceConfig.dimmerSet * 1000;
 
+    // TEMP DEBUG (dimmer diagnosis): prints the idle countdown to Serial every ~2s.
+    // If "elapsed" keeps climbing past "set" -> the screen should dim/off; if it
+    // keeps resetting to ~0 while untouched -> something is resetting previousMillis.
+    // Remove this block once the dimmer is confirmed working.
+    static unsigned long _dimDbg = 0;
+    if (millis() - _dimDbg > 2000) {
+        _dimDbg = millis();
+        Serial.printf(
+            "[DIM] elapsed=%lu set=%d dimmer=%d off=%d sleep=%d\n", elapsed, dimmerSetMs, (int)dimmer,
+            (int)isScreenOff, (int)isSleeping
+        );
+    }
+
     if (elapsed < dimmerSetMs) {
         // Recent activity (previousMillis was just reset, e.g. by a wake/key press):
         // ensure we are back at full speed. This replaces touching wakeUpScreen().
