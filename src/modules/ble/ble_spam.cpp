@@ -552,8 +552,10 @@ void ibeacon(const char *DeviceName, const char *BEACON_UUID, int ManufacturerId
         Serial.println("Advertising stop");
     }
 
-    // Deinit the BLE stack - self-contained module
-    BLEDevice::deinit();
+    // Deinit the BLE stack - self-contained module.
+    // clearAll=true: fully free the controller DMA block (avoids fragmentation
+    // that blocks the next BLE launch until a reboot).
+    BLEDevice::deinit(true);
     Serial.println("[iBeacon] BLE stack deinitialized");
 }
 
@@ -1606,8 +1608,13 @@ static void bleSpamDeinitAdvertiser() {
     // torn-down mutex and crashes (Load access fault seen on ESP32-C5).
     NimBLEDevice::setOwnAddrType(BLE_OWN_ADDR_PUBLIC);
 #endif
-    // FIX: Always deinit - self-contained module
-    BLEDevice::deinit();
+    // FIX: Always deinit - self-contained module.
+    // clearAll=true fully tears down the NimBLE host + wrapper objects and
+    // returns the controller's internal DMA block to the heap. With the default
+    // (false) NimBLE keeps structures around for a fast re-init, which leaves the
+    // large contiguous DMA block fragmented -> the 2nd BLE launch fails the
+    // RADIO_BLE_MIN_DMA_BLOCK guard ("Low RAM") until a reboot.
+    BLEDevice::deinit(true);
 }
 
 // CHANGED: replaces the old bleSpamRestartAdvertiserForMac which did a full deinit/init.

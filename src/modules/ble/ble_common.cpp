@@ -105,7 +105,9 @@ void stopBLEStack() {
 #endif
             if (BLEDevice::getScan() != nullptr || BLEDevice::getAdvertising() != nullptr ||
                 BLEDevice::getServer() != nullptr || BLEConnected) {
-            BLEDevice::deinit();
+            // clearAll=true fully frees the controller's internal DMA block so the
+            // next BLE bring-up finds a large enough contiguous block.
+            BLEDevice::deinit(true);
         }
     }
 
