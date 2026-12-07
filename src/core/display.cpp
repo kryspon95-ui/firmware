@@ -1269,6 +1269,16 @@ void drawSubmenu(int index, std::vector<Option> &options, const char *title) {
 #endif
 }
 
+// The status bar is chrome drawn at a fixed small size, independent of FP, so a
+// board that enlarges FP (e.g. -DFP=2) doesn't push the clock/battery text across
+// the status-bar divider line. Y centers the small (size-1, LH tall) text above it.
+#ifndef STATUS_BAR_TEXT_SIZE
+#define STATUS_BAR_TEXT_SIZE 1
+#endif
+#ifndef STATUS_BAR_TEXT_Y
+#define STATUS_BAR_TEXT_Y (((STATUS_BAR_HEIGHT - 5) - LH) / 2)
+#endif
+
 void drawStatusBar() {
     uint8_t bat = getBattery();
     if (bat > 0) drawBatteryStatus(bat);
@@ -1292,8 +1302,13 @@ void drawStatusBar() {
     }
 
     if (clock_set) {
-        setTftDisplay(BORDER_PAD_X, BORDER_PAD_X, bruceConfig.priColor, FP, bruceConfig.bgColor);
-        tft.fillRect(BORDER_PAD_X, BORDER_PAD_X, LW * FP * 10, LH * FP, bruceConfig.bgColor);
+        setTftDisplay(
+            BORDER_PAD_X, STATUS_BAR_TEXT_Y, bruceConfig.priColor, STATUS_BAR_TEXT_SIZE, bruceConfig.bgColor
+        );
+        tft.fillRect(
+            BORDER_PAD_X, STATUS_BAR_TEXT_Y, LW * STATUS_BAR_TEXT_SIZE * 10, LH * STATUS_BAR_TEXT_SIZE,
+            bruceConfig.bgColor
+        );
 #if defined(HAS_RTC)
         updateTimeStr(_rtc.getTimeStruct());
 #else
@@ -1301,7 +1316,9 @@ void drawStatusBar() {
 #endif
         tft.print(timeStr);
     } else {
-        setTftDisplay(BORDER_PAD_X, BORDER_PAD_X, bruceConfig.priColor, FP, bruceConfig.bgColor);
+        setTftDisplay(
+            BORDER_PAD_X, STATUS_BAR_TEXT_Y, bruceConfig.priColor, STATUS_BAR_TEXT_SIZE, bruceConfig.bgColor
+        );
         tft.print("BRUCE " + String(BRUCE_VERSION));
     }
 
@@ -1456,21 +1473,25 @@ void drawBatteryStatus(uint8_t bat) {
     uint16_t barcolor = bruceConfig.priColor;
     if (bat < 16) barcolor = color = TFT_RED;
 
-    const int battH = STATUS_BAR_HEIGHT - (5 + BORDER_OFFSET_FROM_SCREEN_EDGE + FP * 2);
+    // Status bar is fixed-size chrome: keep the battery indicator and its text at
+    // the small size regardless of FP, so they stay inside the bar and clear of the
+    // divider line (a larger FP previously pushed the "%" text across that line).
+    const int SB = STATUS_BAR_TEXT_SIZE;
+    const int battH = STATUS_BAR_HEIGHT - (5 + BORDER_OFFSET_FROM_SCREEN_EDGE + SB * 2);
     const int battW = 2 * battH;
-    const int battY = BORDER_OFFSET_FROM_SCREEN_EDGE + FP;
-    const int battX = tftWidth - BORDER_OFFSET_FROM_SCREEN_EDGE - battW - FP;
-    const int insetX = FP;
-    const int insetY = FP;
+    const int battY = BORDER_OFFSET_FROM_SCREEN_EDGE + SB;
+    const int battX = tftWidth - BORDER_OFFSET_FROM_SCREEN_EDGE - battW - SB;
+    const int insetX = SB;
+    const int insetY = SB;
     const int barW = battW - 2 * insetX;
     const int barH = battH - 2 * insetY;
-    const int textGap = FP + 3;
-    const int textClearW = 4 * LW * FP + 4; // fits "100%" / "CHG"
+    const int textGap = SB + 3;
+    const int textClearW = 4 * LW * SB + 4; // fits "100%" / "CHG"
 
     tft.fillRect(battX - textGap - textClearW, battY, textClearW, battH + 1, bruceConfig.bgColor);
-    int textY = BORDER_PAD_X; // top-align with the clock/version text drawn at BORDER_PAD_X
+    int textY = STATUS_BAR_TEXT_Y; // align with the clock/version text
 
-    tft.setTextSize(FP);
+    tft.setTextSize(SB);
     if (charging) {
         tft.setTextColor(bruceConfig.priColor, bruceConfig.bgColor);
         tft.drawRightString("CHG", battX - textGap, textY, 1);
