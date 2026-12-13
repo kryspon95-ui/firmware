@@ -34,7 +34,11 @@ void ScrollableTextArea::setup() {
     _scrollBuffer.setTextSize(_fontSize);
     _scrollBuffer.fillRect(_startX, _startY, _width, _height, bruceConfig.bgColor);
 
-    _maxCharactersPerLine = floor(_width / _scrollBuffer.textWidth("w", _fontSize));
+    // NOTE: textWidth(string, font)'s 2nd arg is a FONT NUMBER, not a size. Passing
+    // _fontSize there selected a phantom large font and gave ~1 char/line at FP=2
+    // (text rendered vertically). Use the single-arg form, which measures at the
+    // text size already set by setTextSize(_fontSize) above -> correct char width.
+    _maxCharactersPerLine = floor(_width / _scrollBuffer.textWidth("w"));
     _pixelsPerLine = _scrollBuffer.fontHeight() + 2;
     _maxVisibleLines = floor(_height / _pixelsPerLine);
 }
